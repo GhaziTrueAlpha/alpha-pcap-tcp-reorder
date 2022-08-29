@@ -4,11 +4,13 @@
 
 **Stack:** C
 
-**Status:** v0.2.0 development checkpoint (2019-12-04)
+**Status:** v0.4.0 development checkpoint (2022-08-29)
 
 ## Recent checkpoints
 - v0.1.0 (2019-12-01): Initialize PCAP analyzer header, build targets, and CLI banner
 - v0.2.0 (2019-12-04): clarify Decode Ethernet IPv4 TCP packets and count per-stream packets and flags implementation notes in DEVLOG
+- v0.3.0 (2022-08-26): Decode Ethernet IPv4 TCP packets and count per-stream packets and flags
+- v0.4.0 (2022-08-29): polish Load classic PCAP global headers, record framing, and endian timestamp fields implementation notes...
 
 ## Next milestone
-- v0.3.0: Decode Ethernet IPv4 TCP packets and count per-stream packets and flags
+- v0.6.0: Load classic PCAP global headers, record framing, and endian timestamp fields

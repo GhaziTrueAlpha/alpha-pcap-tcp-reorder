@@ -3,3 +3,6 @@
 ## v0.2.0 — 2019-12-04
 - clarify Decode Ethernet IPv4 TCP packets and count per-stream packets and flags implementation notes in DEVLOG
 
+## v0.4.0 — 2022-08-29
+- polish Load classic PCAP global headers, record framing, and endian timestamp fields implementation notes...
+
