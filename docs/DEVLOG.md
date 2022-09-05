@@ -6,3 +6,6 @@
 ## v0.4.0 — 2022-08-29
 - polish Load classic PCAP global headers, record framing, and endian timestamp fields implementation notes...
 
+## v0.5.0 — 2022-09-05
+- outline Load classic PCAP global headers, record framing, and endian timestamp fields implementation notes...
+
