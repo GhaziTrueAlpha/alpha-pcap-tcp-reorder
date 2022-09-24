@@ -168,3 +168,85 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
     }
     return 0;
 }
+
+int capture_stats_load_pcap(CaptureStats *stats, const char *path) {
+    FILE *file;
+    uint8_t header[24];
+    uint8_t *packet = NULL;
+    size_t packet_cap = 0;
+    int big_endian = 0, nano = 0, result = -1;
+    uint32_t linktype;
+    capture_stats_init(stats, 0);
+    file = fopen(path, "rb");
+    if (!file) {
+        set_error(stats, "cannot open PCAP file");
+        return -1;
+    }
+    if (fread(header, 1, sizeof(header), file) != sizeof(header)) {
+        set_error(stats, "truncated PCAP global header");
+        goto done;
+    }
+    if (header[0] == 0xd4 && header[1] == 0xc3 && header[2] == 0xb2 && header[3] == 0xa1) {
+        big_endian = 0;
+        nano = 0;
+    } else if (header[0] == 0x4d && header[1] == 0x3c && header[2] == 0xb2 && header[3] == 0xa1) {
+        big_endian = 0;
+        nano = 1;
+    } else if (header[0] == 0xa1 && header[1] == 0xb2 && header[2] == 0xc3 && header[3] == 0xd4) {
+        big_endian = 1;
+        nano = 0;
+    } else if (header[0] == 0xa1 && header[1] == 0xb2 && header[2] == 0x3c && header[3] == 0x4d) {
+        big_endian = 1;
+        nano = 1;
+    } else {
+        set_error(stats, "unrecognized capture file magic");
+        goto done;
+    }
+    linktype = read_u32(header + 20, big_endian);
+    stats->linktype = linktype;
+    for (;;) {
+        uint8_t record[16];
+        uint32_t ts_sec, ts_frac, incl_len, orig_len;
+        int64_t ts_ns;
+        size_t got = fread(record, 1, sizeof(record), file);
+        if (got == 0) {
+            result = 0;
+            break;
+        }
+        if (got != sizeof(record)) {
+            set_error(stats, "truncated PCAP record header");
+            break;
+        }
+        ts_sec = read_u32(record, big_endian);
+        ts_frac = read_u32(record + 4, big_endian);
+        incl_len = read_u32(record + 8, big_endian);
+        orig_len = read_u32(record + 12, big_endian);
+        (void)orig_len;
+        if (incl_len > 0x04000000u) {
+            set_error(stats, "implausible PCAP record length");
+            break;
+        }
+        if (incl_len > packet_cap) {
+            uint8_t *grown = realloc(packet, incl_len);
+            if (!grown) {
+                set_error(stats, "out of memory reading PCAP record");
+                break;
+            }
+            packet = grown;
+            packet_cap = incl_len;
+        }
+        if (incl_len > 0 && fread(packet, 1, incl_len, file) != incl_len) {
+            set_error(stats, "truncated PCAP packet data");
+            break;
+        }
+        ts_ns = (int64_t)ts_sec * 1000000000LL + (int64_t)ts_frac * (nano ? 1LL : 1000LL);
+        if (capture_stats_feed_packet(stats, packet, incl_len, ts_ns) != 0) {
+            set_error(stats, "out of memory while analyzing packets");
+            break;
+        }
+    }
+done:
+    free(packet);
+    fclose(file);
+    return result;
+}
