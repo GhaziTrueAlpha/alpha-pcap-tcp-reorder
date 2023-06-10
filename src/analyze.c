@@ -166,6 +166,30 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
     if (flags & 0x04) {
         stream->rst_packets++;
     }
+    if (payload_len > 0) {
+        uint32_t payload_seq = (flags & 0x02) ? seq + 1u : seq;
+        uint32_t expected;
+        int32_t delta;
+        int64_t start;
+        if (!stream->initialized) {
+            stream->base_seq = payload_seq;
+            stream->initialized = 1;
+        }
+        expected = (uint32_t)(stream->base_seq + (uint32_t)stream->delivered);
+        delta = (int32_t)(payload_seq - expected);
+        start = stream->delivered + (int64_t)delta;
+        stream->segments++;
+        stream->payload_bytes += (uint64_t)payload_len;
+        if (start < stream->delivered) {
+            stream->retransmissions++;
+            stream->retransmitted_bytes += (uint64_t)payload_len;
+        } else if (start > stream->delivered) {
+            stream->out_of_order++;
+        } else {
+            stream->in_order++;
+            stream->delivered += (int64_t)payload_len;
+        }
+    }
     return 0;
 }
 
