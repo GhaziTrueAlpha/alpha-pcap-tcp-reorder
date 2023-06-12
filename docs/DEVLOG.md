@@ -9,3 +9,6 @@
 ## v0.5.0 — 2022-09-05
 - outline Load classic PCAP global headers, record framing, and endian timestamp fields implementation notes...
 
+## v0.8.0 — 2023-06-12
+- document Render sorted per-stream text diagnostics and capture summary implementation notes in DEVLOG
+
