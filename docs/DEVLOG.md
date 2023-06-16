@@ -12,3 +12,6 @@
 ## v0.8.0 — 2023-06-12
 - document Render sorted per-stream text diagnostics and capture summary implementation notes in DEVLOG
 
+## v0.9.0 — 2023-06-16
+- expand Render sorted per-stream text diagnostics and capture summary implementation notes in DEVLOG
+
