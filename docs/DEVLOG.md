@@ -15,3 +15,6 @@
 ## v0.9.0 — 2023-06-16
 - expand Render sorted per-stream text diagnostics and capture summary implementation notes in DEVLOG
 
+## v0.11.0 — 2023-10-07
+- tighten Add JSON output mode and fail-on-anomaly exit gate implementation notes in DEVLOG
+
