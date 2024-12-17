@@ -52,6 +52,38 @@ static void render_text(const CaptureStats *stats, const char *path, TcpStream *
     }
 }
 
+static void render_json(const CaptureStats *stats, const char *path, TcpStream **ordered) {
+    size_t i;
+    printf("{\n  \"file\": ");
+    printf("\"%s\"", path);
+    printf(",\n  \"linktype\": %u,\n", stats->linktype);
+    printf("  \"packets\": {\"total\": %llu, \"ipv4_tcp\": %llu, \"ignored\": %llu, \"fragments_skipped\": %llu, \"truncated\": %llu},\n",
+           (unsigned long long)stats->packets_total, (unsigned long long)stats->packets_tcp,
+           (unsigned long long)stats->ignored_packets, (unsigned long long)stats->fragments_skipped,
+           (unsigned long long)stats->truncated_packets);
+    printf("  \"streams\": [");
+    for (i = 0; i < stats->stream_count; i++) {
+        const TcpStream *s = ordered[i];
+        char src[16], dst[16];
+        format_ip(s->src_ip, src, sizeof(src));
+        format_ip(s->dst_ip, dst, sizeof(dst));
+        if (i > 0) {
+            printf(",");
+        }
+        printf("\n    {\"src\": \"%s\", \"src_port\": %u, \"dst\": \"%s\", \"dst_port\": %u, \"packets\": %llu, \"segments\": %llu, \"payload_bytes\": %llu, \"in_order\": %llu, \"out_of_order\": %llu, \"retransmissions\": %llu, \"retransmitted_bytes\": %llu",
+               src, (unsigned)s->src_port, dst, (unsigned)s->dst_port,
+               (unsigned long long)s->packets, (unsigned long long)s->segments, (unsigned long long)s->payload_bytes,
+               (unsigned long long)s->in_order, (unsigned long long)s->out_of_order,
+               (unsigned long long)s->retransmissions, (unsigned long long)s->retransmitted_bytes);
+        printf(", \"syn\": %llu, \"fin\": %llu, \"rst\": %llu}",
+               (unsigned long long)s->syn_packets, (unsigned long long)s->fin_packets, (unsigned long long)s->rst_packets);
+    }
+    if (stats->stream_count > 0) {
+        printf("\n  ");
+    }
+    printf("]\n}\n");
+}
+
 static int run(const char *path, int json, int fail_on_anomaly) {
     CaptureStats stats;
     TcpStream **ordered = NULL;
@@ -78,8 +110,11 @@ static int run(const char *path, int json, int fail_on_anomaly) {
         }
         qsort(ordered, stats.stream_count, sizeof(*ordered), compare_streams);
     }
-    (void)json;
-    render_text(&stats, path, ordered);
+    if (json) {
+        render_json(&stats, path, ordered);
+    } else {
+        render_text(&stats, path, ordered);
+    }
     free(ordered);
     capture_stats_free(&stats);
     return (fail_on_anomaly && anomalies > 0) ? 1 : 0;
