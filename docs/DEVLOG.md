@@ -18,3 +18,6 @@
 ## v0.11.0 — 2023-10-07
 - tighten Add JSON output mode and fail-on-anomaly exit gate implementation notes in DEVLOG
 
+## v0.13.0 — 2024-12-20
+- summarize Support VLAN tags, Linux cooked and raw IPv4 linktypes, and fragment skipping implementation...
+
