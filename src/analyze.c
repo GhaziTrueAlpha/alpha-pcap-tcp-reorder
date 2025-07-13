@@ -92,20 +92,41 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
         stats->ignored_packets++;
         return 0;
     }
-    if (stats->linktype != 1) {
+    if (stats->linktype == 1) {
+        if (captured_len < 14) {
+            stats->truncated_packets++;
+            return 0;
+        }
+        ethertype = read_be16(frame + 12);
+        offset = 14;
+        while (ethertype == 0x8100 || ethertype == 0x88A8) {
+            if (captured_len < offset + 4) {
+                stats->truncated_packets++;
+                return 0;
+            }
+            ethertype = read_be16(frame + offset + 2);
+            offset += 4;
+        }
+        if (ethertype != 0x0800) {
+            stats->ignored_packets++;
+            return 0;
+        }
+    } else if (stats->linktype == 101) {
+        offset = 0;
+    } else if (stats->linktype == 113) {
+        if (captured_len < 16) {
+            stats->truncated_packets++;
+            return 0;
+        }
+        if (read_be16(frame + 14) != 0x0800) {
+            stats->ignored_packets++;
+            return 0;
+        }
+        offset = 16;
+    } else {
         stats->ignored_packets++;
         return 0;
     }
-    if (captured_len < 14) {
-        stats->truncated_packets++;
-        return 0;
-    }
-    ethertype = read_be16(frame + 12);
-    if (ethertype != 0x0800) {
-        stats->ignored_packets++;
-        return 0;
-    }
-    offset = 14;
     ip = frame + offset;
     ip_len = captured_len - offset;
     if (ip_len < 20) {
@@ -125,6 +146,10 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
     }
     if (ip[9] != 6) {
         stats->ignored_packets++;
+        return 0;
+    }
+    if ((frag & 0x2000) != 0 || (frag & 0x1FFF) != 0) {
+        stats->fragments_skipped++;
         return 0;
     }
     if (ip_len < ihl + 20) {
