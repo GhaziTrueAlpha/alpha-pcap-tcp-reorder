@@ -21,3 +21,6 @@
 ## v0.13.0 — 2024-12-20
 - summarize Support VLAN tags, Linux cooked and raw IPv4 linktypes, and fragment skipping implementation...
 
+## v0.16.0 — 2026-03-28
+- outline Replace naive sequence checks with merged pending interval tracking and pending report fields...
+
