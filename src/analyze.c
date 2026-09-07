@@ -70,6 +70,127 @@ void capture_stats_free(CaptureStats *stats) {
     memset(stats, 0, sizeof(*stats));
 }
 
+static int add_pending_range(TcpStream *s, int64_t start, int64_t end) {
+    size_t i = 0, j, removed;
+    int64_t new_start = start, new_end = end;
+    if (end <= start) {
+        return 0;
+    }
+    while (i < s->pending_count && s->pending[i].end < start) {
+        i++;
+    }
+    j = i;
+    while (j < s->pending_count && s->pending[j].start <= new_end) {
+        if (s->pending[j].start < new_start) {
+            new_start = s->pending[j].start;
+        }
+        if (s->pending[j].end > new_end) {
+            new_end = s->pending[j].end;
+        }
+        j++;
+    }
+    removed = j - i;
+    if (removed == 0) {
+        if (s->pending_count == s->pending_cap) {
+            size_t next = s->pending_cap ? s->pending_cap * 2 : 8;
+            SeqInterval *grown = realloc(s->pending, next * sizeof(*grown));
+            if (!grown) {
+                return -1;
+            }
+            s->pending = grown;
+            s->pending_cap = next;
+        }
+        memmove(&s->pending[i + 1], &s->pending[i], (s->pending_count - i) * sizeof(SeqInterval));
+        s->pending_count++;
+    } else if (removed > 1) {
+        memmove(&s->pending[i + 1], &s->pending[j], (s->pending_count - j) * sizeof(SeqInterval));
+        s->pending_count -= removed - 1;
+    }
+    s->pending[i].start = new_start;
+    s->pending[i].end = new_end;
+    while (s->pending_count > 0 && s->pending[0].start <= s->delivered) {
+        if (s->pending[0].end > s->delivered) {
+            s->delivered = s->pending[0].end;
+        }
+        memmove(&s->pending[0], &s->pending[1], (s->pending_count - 1) * sizeof(SeqInterval));
+        s->pending_count--;
+    }
+    return 0;
+}
+
+static int process_payload(TcpStream *s, uint32_t payload_seq, size_t len) {
+    int64_t rel_start, rel_end, start, end, overlap = 0;
+    uint32_t expected_mod = (uint32_t)(s->base_seq + (uint32_t)s->delivered);
+    int32_t delta = (int32_t)(payload_seq - expected_mod);
+    size_t i;
+    if (len == 0) {
+        return 0;
+    }
+    rel_start = s->delivered + (int64_t)delta;
+    rel_end = rel_start + (int64_t)len;
+    s->segments++;
+    s->payload_bytes += (uint64_t)len;
+    if (rel_end <= 0) {
+        s->retransmissions++;
+        s->retransmitted_bytes += (uint64_t)len;
+        return 0;
+    }
+    start = rel_start;
+    end = rel_end;
+    if (start < 0) {
+        start = 0;
+    }
+    if (start < s->delivered && end > start) {
+        int64_t capped = end < s->delivered ? end : s->delivered;
+        if (capped > start) {
+            overlap += capped - start;
+        }
+    }
+    {
+        int64_t lo = start > s->delivered ? start : s->delivered;
+        for (i = 0; i < s->pending_count; i++) {
+            int64_t ilo = lo > s->pending[i].start ? lo : s->pending[i].start;
+            int64_t ihi = end < s->pending[i].end ? end : s->pending[i].end;
+            if (ihi > ilo) {
+                overlap += ihi - ilo;
+            }
+        }
+    }
+    if (overlap > 0) {
+        s->retransmissions++;
+        s->retransmitted_bytes += (uint64_t)overlap;
+    } else if (start > s->delivered) {
+        s->out_of_order++;
+    } else {
+        s->in_order++;
+    }
+    if (end > s->delivered) {
+        int64_t ins_start = start > s->delivered ? start : s->delivered;
+        if (add_pending_range(s, ins_start, end) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+uint64_t stream_pending_bytes(const TcpStream *stream) {
+    uint64_t total = 0;
+    size_t i;
+    for (i = 0; i < stream->pending_count; i++) {
+        total += (uint64_t)(stream->pending[i].end - stream->pending[i].start);
+    }
+    return total;
+}
+
+int64_t stream_pending_span(const TcpStream *stream) {
+    int64_t max_end;
+    if (stream->pending_count == 0) {
+        return 0;
+    }
+    max_end = stream->pending[stream->pending_count - 1].end;
+    return max_end > stream->delivered ? max_end - stream->delivered : 0;
+}
+
 int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t captured_len, int64_t ts_ns) {
     const uint8_t *ip = NULL;
     size_t ip_len = 0, offset = 0;
@@ -193,26 +314,13 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
     }
     if (payload_len > 0) {
         uint32_t payload_seq = (flags & 0x02) ? seq + 1u : seq;
-        uint32_t expected;
-        int32_t delta;
-        int64_t start;
         if (!stream->initialized) {
             stream->base_seq = payload_seq;
             stream->initialized = 1;
         }
-        expected = (uint32_t)(stream->base_seq + (uint32_t)stream->delivered);
-        delta = (int32_t)(payload_seq - expected);
-        start = stream->delivered + (int64_t)delta;
-        stream->segments++;
-        stream->payload_bytes += (uint64_t)payload_len;
-        if (start < stream->delivered) {
-            stream->retransmissions++;
-            stream->retransmitted_bytes += (uint64_t)payload_len;
-        } else if (start > stream->delivered) {
-            stream->out_of_order++;
-        } else {
-            stream->in_order++;
-            stream->delivered += (int64_t)payload_len;
+        if (process_payload(stream, payload_seq, payload_len) != 0) {
+            set_error(stats, "out of memory growing reorder intervals");
+            return -1;
         }
     }
     return 0;

@@ -48,6 +48,7 @@ static void render_text(const CaptureStats *stats, const char *path, TcpStream *
                (unsigned long long)s->packets, (unsigned long long)s->segments, (unsigned long long)s->payload_bytes,
                (unsigned long long)s->in_order, (unsigned long long)s->out_of_order,
                (unsigned long long)s->retransmissions, (unsigned long long)s->retransmitted_bytes);
+        printf("  pending=%llu B", (unsigned long long)stream_pending_bytes(s));
         printf("\n");
     }
 }
@@ -75,6 +76,7 @@ static void render_json(const CaptureStats *stats, const char *path, TcpStream *
                (unsigned long long)s->packets, (unsigned long long)s->segments, (unsigned long long)s->payload_bytes,
                (unsigned long long)s->in_order, (unsigned long long)s->out_of_order,
                (unsigned long long)s->retransmissions, (unsigned long long)s->retransmitted_bytes);
+        printf(", \"pending_bytes\": %llu", (unsigned long long)stream_pending_bytes(s));
         printf(", \"syn\": %llu, \"fin\": %llu, \"rst\": %llu}",
                (unsigned long long)s->syn_packets, (unsigned long long)s->fin_packets, (unsigned long long)s->rst_packets);
     }
