@@ -24,3 +24,6 @@
 ## v0.16.0 — 2026-03-28
 - outline Replace naive sequence checks with merged pending interval tracking and pending report fields...
 
+## v0.18.0 — 2026-09-15
+- clarify Expand tests for gap fills, overlapping out-of-order batches, and pending byte ranges...
+
