@@ -198,11 +198,52 @@ static void test_pcap_loading(void) {
     remove(be_path);
 }
 
+static void test_pending_intervals_and_gap_fill(void) {
+    CaptureStats stats;
+    TcpStream *s;
+    capture_stats_init(&stats, 1);
+    feed_segment(&stats, 1000, 0x02, NULL);
+    feed_segment(&stats, 1001, 0x18, "AAAA");
+    feed_segment(&stats, 1009, 0x18, "CCCC");
+    s = &stats.streams[0];
+    CHECK(s->delivered == 4, "gap keeps delivered at four bytes");
+    CHECK(stream_pending_bytes(s) == 4, "out-of-order bytes held as pending");
+    CHECK(stream_pending_span(s) == 8, "pending span includes missing gap");
+    feed_segment(&stats, 1005, 0x18, "BBBB");
+    CHECK(s->delivered == 12 && stream_pending_bytes(s) == 0, "filling gap drains pending bytes");
+    CHECK(s->in_order == 2 && s->out_of_order == 1, "gap fill counts as contiguous segment");
+    feed_segment(&stats, 1009, 0x18, "CCCCDDDD");
+    CHECK(s->retransmissions == 1 && s->retransmitted_bytes == 4, "partial overlap counts only duplicate bytes");
+    CHECK(s->delivered == 16 && s->in_order == 2 && s->out_of_order == 1, "tail of overlapping segment advances delivery");
+    CHECK(s->payload_bytes == 20, "payload byte total includes duplicates");
+    capture_stats_free(&stats);
+}
+
+static void test_overlapping_ooo_segments_merge(void) {
+    CaptureStats stats;
+    TcpStream *s;
+    capture_stats_init(&stats, 1);
+    feed_segment(&stats, 1000, 0x02, NULL);
+    feed_segment(&stats, 1001, 0x18, "AAAA");
+    feed_segment(&stats, 1009, 0x18, "CCCC");
+    feed_segment(&stats, 1013, 0x18, "DDDD");
+    s = &stats.streams[0];
+    CHECK(stream_pending_bytes(s) == 8 && stream_pending_span(s) == 12, "adjacent out-of-order ranges merge");
+    feed_segment(&stats, 1009, 0x18, "CCCC");
+    CHECK(s->retransmissions == 1 && s->retransmitted_bytes == 4 && s->out_of_order == 2, "duplicate out-of-order segment is a retransmission");
+    feed_segment(&stats, 1005, 0x18, "BBBB");
+    CHECK(s->delivered == 16 && stream_pending_bytes(s) == 0, "merged ranges drain when gap fills");
+    CHECK(s->in_order == 2 && s->out_of_order == 2 && s->retransmissions == 1, "summary counters after merge");
+    capture_stats_free(&stats);
+}
+
 int main(void) {
     test_in_order_and_flags();
     test_out_of_order_and_retransmission();
     test_link_layers_and_fragments();
     test_pcap_loading();
+    test_pending_intervals_and_gap_fill();
+    test_overlapping_ooo_segments_merge();
     if (failures == 0) {
         printf("test_analyze: all checks passed\n");
     }
