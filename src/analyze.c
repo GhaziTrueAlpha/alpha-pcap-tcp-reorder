@@ -273,11 +273,15 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
         stats->fragments_skipped++;
         return 0;
     }
-    if (ip_len < ihl + 20) {
+    available = ip_len < (size_t)total_len ? ip_len : (size_t)total_len;
+    if (available < ihl + 20) {
         stats->truncated_packets++;
         return 0;
     }
-    tcp_avail = ip_len - ihl;
+    if ((size_t)total_len > ip_len) {
+        stats->truncated_packets++;
+    }
+    tcp_avail = available - ihl;
     src_ip = read_be32(ip + 12);
     dst_ip = read_be32(ip + 16);
     sport = read_be16(ip + ihl);
@@ -291,6 +295,12 @@ int capture_stats_feed_packet(CaptureStats *stats, const uint8_t *frame, size_t 
         return 0;
     }
     payload_len = (size_t)total_len - ihl - doff;
+    {
+        size_t captured_payload = tcp_avail - doff;
+        if (captured_payload < payload_len) {
+            payload_len = captured_payload;
+        }
+    }
     stats->packets_tcp++;
     stream = find_stream(stats, src_ip, dst_ip, sport, dport);
     if (!stream) {

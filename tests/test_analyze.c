@@ -237,6 +237,33 @@ static void test_overlapping_ooo_segments_merge(void) {
     capture_stats_free(&stats);
 }
 
+static void test_sequence_wraparound(void) {
+    CaptureStats stats;
+    TcpStream *s;
+    capture_stats_init(&stats, 1);
+    feed_segment(&stats, 0xFFFFFFFEu, 0x02, NULL);
+    feed_segment(&stats, 0xFFFFFFFFu, 0x18, "AAAA");
+    feed_segment(&stats, 0x00000007u, 0x18, "CCCC");
+    feed_segment(&stats, 0x00000003u, 0x18, "BBBB");
+    s = &stats.streams[0];
+    CHECK(s->delivered == 12 && stream_pending_bytes(s) == 0, "sequence numbers wrap across zero");
+    CHECK(s->in_order == 2 && s->out_of_order == 1 && s->retransmissions == 0, "wraparound classify counters");
+    capture_stats_free(&stats);
+}
+
+static void test_truncated_payload_bytes(void) {
+    uint8_t frame[128];
+    size_t full = build_eth_tcp(frame, 40000, 8080, 5000, 0x18, (const uint8_t *)"ABCDEFGH", 8);
+    CaptureStats stats;
+    capture_stats_init(&stats, 1);
+    capture_stats_feed_packet(&stats, frame, 54 + 2, 1000);
+    CHECK(stats.truncated_packets == 1, "snaplen truncation counted");
+    CHECK(stats.packets_tcp == 1, "truncated packet still decoded");
+    CHECK(stats.streams[0].payload_bytes == 2 && stats.streams[0].delivered == 2, "only captured payload bytes analyzed");
+    CHECK(full == 62, "fixture frame includes full payload");
+    capture_stats_free(&stats);
+}
+
 int main(void) {
     test_in_order_and_flags();
     test_out_of_order_and_retransmission();
@@ -244,6 +271,8 @@ int main(void) {
     test_pcap_loading();
     test_pending_intervals_and_gap_fill();
     test_overlapping_ooo_segments_merge();
+    test_sequence_wraparound();
+    test_truncated_payload_bytes();
     if (failures == 0) {
         printf("test_analyze: all checks passed\n");
     }
