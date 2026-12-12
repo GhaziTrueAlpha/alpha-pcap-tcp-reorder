@@ -264,6 +264,55 @@ static void test_truncated_payload_bytes(void) {
     capture_stats_free(&stats);
 }
 
+static void test_loader_rejections(void) {
+    uint8_t header[24], record[16], byte = 0;
+    CaptureStats stats;
+    FILE *file;
+
+    memset(header, 0, sizeof(header));
+    header[0] = 0x0a;
+    header[1] = 0x0d;
+    header[2] = 0x0d;
+    header[3] = 0x0a;
+    file = fopen("test_pcapng_tmp.pcap", "wb");
+    fwrite(header, 1, sizeof(header), file);
+    fclose(file);
+    CHECK(capture_stats_load_pcap(&stats, "test_pcapng_tmp.pcap") != 0 && strstr(stats.error_msg, "pcapng") != NULL, "pcapng capture rejected clearly");
+    capture_stats_free(&stats);
+    remove("test_pcapng_tmp.pcap");
+
+    build_pcap_header(header, 0, 0, 999);
+    file = fopen("test_linktype_tmp.pcap", "wb");
+    fwrite(header, 1, sizeof(header), file);
+    fclose(file);
+    CHECK(capture_stats_load_pcap(&stats, "test_linktype_tmp.pcap") != 0 && strstr(stats.error_msg, "unsupported PCAP linktype") != NULL, "unsupported linktype rejected");
+    capture_stats_free(&stats);
+    remove("test_linktype_tmp.pcap");
+
+    build_pcap_header(header, 0, 0, 1);
+    file = fopen("test_shortrec_tmp.pcap", "wb");
+    fwrite(header, 1, sizeof(header), file);
+    fwrite("abcde", 1, 5, file);
+    fclose(file);
+    CHECK(capture_stats_load_pcap(&stats, "test_shortrec_tmp.pcap") != 0 && strstr(stats.error_msg, "truncated PCAP record header") != NULL, "short record header rejected");
+    capture_stats_free(&stats);
+    remove("test_shortrec_tmp.pcap");
+
+    build_pcap_header(header, 0, 0, 1);
+    put32(record, 1, 0);
+    put32(record + 4, 0, 0);
+    put32(record + 8, 1, 0);
+    put32(record + 12, 0, 0);
+    file = fopen("test_badlen_tmp.pcap", "wb");
+    fwrite(header, 1, sizeof(header), file);
+    fwrite(record, 1, sizeof(record), file);
+    fwrite(&byte, 1, 1, file);
+    fclose(file);
+    CHECK(capture_stats_load_pcap(&stats, "test_badlen_tmp.pcap") != 0 && strstr(stats.error_msg, "exceeds original") != NULL, "captured length larger than original rejected");
+    capture_stats_free(&stats);
+    remove("test_badlen_tmp.pcap");
+}
+
 int main(void) {
     test_in_order_and_flags();
     test_out_of_order_and_retransmission();
@@ -273,6 +322,7 @@ int main(void) {
     test_overlapping_ooo_segments_merge();
     test_sequence_wraparound();
     test_truncated_payload_bytes();
+    test_loader_rejections();
     if (failures == 0) {
         printf("test_analyze: all checks passed\n");
     }

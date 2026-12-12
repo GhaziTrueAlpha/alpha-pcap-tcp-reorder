@@ -26,6 +26,27 @@ static void format_ip(uint32_t ip, char *out, size_t cap) {
     snprintf(out, cap, "%u.%u.%u.%u", (ip >> 24) & 255u, (ip >> 16) & 255u, (ip >> 8) & 255u, ip & 255u);
 }
 
+static void print_json_string(const char *text) {
+    const unsigned char *p;
+    putchar('"');
+    for (p = (const unsigned char *)text; *p; p++) {
+        switch (*p) {
+        case '"': fputs("\\\"", stdout); break;
+        case '\\': fputs("\\\\", stdout); break;
+        case '\n': fputs("\\n", stdout); break;
+        case '\r': fputs("\\r", stdout); break;
+        case '\t': fputs("\\t", stdout); break;
+        default:
+            if (*p < 0x20) {
+                printf("\\u%04x", *p);
+            } else {
+                putchar(*p);
+            }
+        }
+    }
+    putchar('"');
+}
+
 static void render_text(const CaptureStats *stats, const char *path, TcpStream **ordered) {
     size_t i;
     printf("PCAP: %s\n", path);
@@ -56,7 +77,7 @@ static void render_text(const CaptureStats *stats, const char *path, TcpStream *
 static void render_json(const CaptureStats *stats, const char *path, TcpStream **ordered) {
     size_t i;
     printf("{\n  \"file\": ");
-    printf("\"%s\"", path);
+    print_json_string(path);
     printf(",\n  \"linktype\": %u,\n", stats->linktype);
     printf("  \"packets\": {\"total\": %llu, \"ipv4_tcp\": %llu, \"ignored\": %llu, \"fragments_skipped\": %llu, \"truncated\": %llu},\n",
            (unsigned long long)stats->packets_total, (unsigned long long)stats->packets_tcp,

@@ -365,11 +365,18 @@ int capture_stats_load_pcap(CaptureStats *stats, const char *path) {
     } else if (header[0] == 0xa1 && header[1] == 0xb2 && header[2] == 0x3c && header[3] == 0x4d) {
         big_endian = 1;
         nano = 1;
+    } else if (header[0] == 0x0a && header[1] == 0x0d && header[2] == 0x0d && header[3] == 0x0a) {
+        set_error(stats, "pcapng is not supported; convert with editcap -F pcap");
+        goto done;
     } else {
         set_error(stats, "unrecognized capture file magic");
         goto done;
     }
     linktype = read_u32(header + 20, big_endian);
+    if (linktype != 1 && linktype != 101 && linktype != 113) {
+        set_error(stats, "unsupported PCAP linktype");
+        goto done;
+    }
     stats->linktype = linktype;
     for (;;) {
         uint8_t record[16];
@@ -388,9 +395,12 @@ int capture_stats_load_pcap(CaptureStats *stats, const char *path) {
         ts_frac = read_u32(record + 4, big_endian);
         incl_len = read_u32(record + 8, big_endian);
         orig_len = read_u32(record + 12, big_endian);
-        (void)orig_len;
         if (incl_len > 0x04000000u) {
             set_error(stats, "implausible PCAP record length");
+            break;
+        }
+        if (orig_len < incl_len) {
+            set_error(stats, "PCAP record captured length exceeds original length");
             break;
         }
         if (incl_len > packet_cap) {

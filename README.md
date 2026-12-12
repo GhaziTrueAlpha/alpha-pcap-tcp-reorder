@@ -1,18 +1,35 @@
 # PCAP TCP Reorder Analyzer
 
-> Debugging intermittent latency from a packet capture usually means opening Wireshark and manually eyeballing sequence numbers across many streams. This portable C analyzer reads classic PCAP files, unwraps 32-bit TCP sequence numbers, and reports retransmissions, out-of-order arrivals, and pending gap bytes per directional stream.
+Debugging intermittent latency from a packet capture usually means opening Wireshark and manually eyeballing sequence numbers across many streams. This portable C analyzer reads classic PCAP files, unwraps 32-bit TCP sequence numbers, and reports retransmissions, out-of-order arrivals, and pending gap bytes per directional stream.
 
-**Stack:** C
+**Stack:** C  
+**Edition:** Public  
+**Maintainer:** Alpha Insiders
 
-**Status:** v0.18.0 development checkpoint (2026-09-15)
+## Features
+- Parses little- or big-endian classic PCAP with microsecond or nanosecond timestamps
+- Decodes Ethernet with VLAN stacks, raw IPv4, and Linux cooked captures while skipping IP fragments
+- Tracks merged pending byte ranges so gap fills, overlaps, and wraparound are classified correctly
 
-## Recent checkpoints
-- v0.13.0 (2024-12-20): summarize Support VLAN tags, Linux cooked and raw IPv4 linktypes, and fragment skipping implementation...
-- v0.14.0 (2025-07-13): Support VLAN tags, Linux cooked and raw IPv4 linktypes, and fragment skipping
-- v0.15.0 (2026-03-22): Add frame-builder tests for decoding, output ordering, and PCAP loading
-- v0.16.0 (2026-03-28): outline Replace naive sequence checks with merged pending interval tracking and pending report fields...
-- v0.17.0 (2026-09-07): Replace naive sequence checks with merged pending interval tracking and pending report fields
-- v0.18.0 (2026-09-15): clarify Expand tests for gap fills, overlapping out-of-order batches, and pending byte ranges...
+## Quick start
+```bash
+make && ./pcap-reorder capture.pcap [--json] [--fail-on-anomaly]
+```
 
-## Next milestone
-- v0.19.0: Expand tests for gap fills, overlapping out-of-order batches, and pending byte ranges
+## Project layout
+- `CHANGELOG.md`
+- `LICENSE`
+- `Makefile`
+- `README.md`
+- `VERSION`
+- `docs/DEVLOG.md`
+- `src/analyze.c`
+- `src/analyze.h`
+- `src/pcap_reorder.c`
+- `tests/test_analyze.c`
+
+## Versioning
+This repository follows a versioned commit timeline: each commit in the history records a concrete milestone, starting from 0.1.0 up to v1.0.0. See `CHANGELOG.md` for the full release timeline.
+
+## License
+MIT © 2026 Alpha Insiders
